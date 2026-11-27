@@ -8,6 +8,33 @@
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
 
+  <script>
+    // Otomatis kecilkan/besarkan model agar ukuran terbesarnya = 1 unit (selebar marker),
+    // lalu pusatkan di atas marker.
+    AFRAME.registerComponent('auto-fit', {
+      schema: { size: { type: 'number', default: 1 } },
+      init: function () {
+        var el = this.el, size = this.data.size;
+        el.addEventListener('model-loaded', function () {
+          var mesh = el.getObject3D('mesh');
+          if (!mesh) return;
+          var box = new THREE.Box3().setFromObject(mesh);
+          var dim = box.getSize(new THREE.Vector3());
+          var center = box.getCenter(new THREE.Vector3());
+          var maxDim = Math.max(dim.x, dim.y, dim.z);
+          console.log('Ukuran model asli:', dim.x, dim.y, dim.z);
+          if (!maxDim || !isFinite(maxDim)) return;
+          var s = size / maxDim;
+          mesh.scale.multiplyScalar(s);
+          mesh.position.sub(center.multiplyScalar(s));
+        });
+        el.addEventListener('model-error', function (e) {
+          console.error('Model gagal dimuat:', e);
+        });
+      }
+    });
+  </script>
+
   <style>
     body { margin: 0; overflow: hidden; }
   </style>
@@ -26,18 +53,19 @@
 
     <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
-    <a-light type="ambient" intensity="1"></a-light>
-    <a-light type="directional" position="1 2 1" intensity="1.5"></a-light>
+    <a-light type="ambient" intensity="1.5"></a-light>
+    <a-light type="directional" position="1 2 1" intensity="2"></a-light>
 
-    <!-- targetIndex 0 = gambar pertama di file .mind -->
     <a-entity mindar-image-target="targetIndex: 0">
-      <a-gltf-model
-        src="#model3d"
-        position="0 0 0"
-        rotation="0 0 0"
-        scale="0.5 0.5 0.5"
-        animation-mixer>
-      </a-gltf-model>
+      <!-- rotation="90 0 0" membuat model berdiri tegak di atas marker yang diletakkan datar.
+           Kalau terlihat miring/terbalik, ubah jadi "0 0 0" atau "-90 0 0". -->
+      <a-entity position="0 0 0.3" rotation="90 0 0">
+        <a-gltf-model
+          src="#model3d"
+          auto-fit="size: 1"
+          animation-mixer>
+        </a-gltf-model>
+      </a-entity>
     </a-entity>
   </a-scene>
 </body>
