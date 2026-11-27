@@ -8,29 +8,6 @@
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
 
-  <script>
-    // Menyesuaikan ukuran model agar sisi terbesarnya = "size" (1 = selebar marker)
-    // lalu memusatkannya di atas marker.
-    AFRAME.registerComponent('auto-fit', {
-      schema: { size: { type: 'number', default: 1 } },
-      init: function () {
-        var el = this.el, size = this.data.size;
-        el.addEventListener('model-loaded', function () {
-          var mesh = el.getObject3D('mesh');
-          if (!mesh) return;
-          var box = new THREE.Box3().setFromObject(mesh);
-          var dim = box.getSize(new THREE.Vector3());
-          var center = box.getCenter(new THREE.Vector3());
-          var maxDim = Math.max(dim.x, dim.y, dim.z);
-          if (!maxDim || !isFinite(maxDim)) return;
-          var s = size / maxDim;
-          mesh.scale.multiplyScalar(s);
-          mesh.position.sub(center.multiplyScalar(s));
-        });
-      }
-    });
-  </script>
-
   <style>
     body { margin: 0; overflow: hidden; }
   </style>
@@ -48,10 +25,19 @@
     <a-light type="directional" position="1 2 1" intensity="2"></a-light>
 
     <a-entity mindar-image-target="targetIndex: 0">
-      <!-- rotation="90 0 0" = model berdiri di atas marker. Ubah ke "0 0 0" jika arahnya salah. -->
-      <a-entity position="0 0 0.3" rotation="90 0 0">
-        <a-gltf-model src="./assets/model.glb" auto-fit="size: 1"></a-gltf-model>
-      </a-entity>
+      <!--
+        Ukuran asli model ~0.19 unit (lebar marker = 1 unit).
+        scale="5 5 5"  -> lebar piring sekitar 0.95x lebar marker.
+        Ingin lebih besar? Naikkan angkanya, mis. "7 7 7" atau "10 10 10".
+        rotation="90 0 0" -> piring menghadap kamera saat marker ditegakkan.
+        position="x y z"  -> geser model (z positif = mendekat ke kamera).
+      -->
+      <a-gltf-model
+        src="./assets/model.glb"
+        position="0 0 0"
+        rotation="90 0 0"
+        scale="5 5 5">
+      </a-gltf-model>
     </a-entity>
   </a-scene>
 </body>
