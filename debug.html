@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AR Debug</title>
+
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+
+  <style>
+    body { margin: 0; overflow: hidden; }
+    #log {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 9999;
+      margin: 0; padding: 6px; max-height: 40vh; overflow: auto;
+      background: rgba(0,0,0,.75); color: #0f0;
+      font: 11px/1.3 monospace; white-space: pre-wrap;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <pre id="log">LOG DEBUG (v2):
+</pre>
+
+  <script>
+    function log(m) { document.getElementById('log').textContent += m + '\n'; }
+    window.addEventListener('error', function (e) { log('ERROR: ' + e.message); });
+    window.addEventListener('unhandledrejection', function (e) { log('REJECT: ' + e.reason); });
+    log('AFRAME ' + AFRAME.version + ' | THREE r' + THREE.REVISION);
+
+    AFRAME.registerComponent('inspect-fit', {
+      schema: { size: { type: 'number', default: 0.5 }, label: { type: 'string', default: 'model' } },
+      init: function () {
+        var el = this.el, d = this.data;
+        log('[' + d.label + '] mulai memuat...');
+        el.addEventListener('model-loaded', function () {
+          var mesh = el.getObject3D('mesh');
+          if (!mesh) { log('[' + d.label + '] loaded tapi mesh kosong'); return; }
+          var box = new THREE.Box3().setFromObject(mesh);
+          var dim = box.getSize(new THREE.Vector3());
+          var center = box.getCenter(new THREE.Vector3());
+          var n = 0; mesh.traverse(function (o) { if (o.isMesh) n++; });
+          log('[' + d.label + '] OK ukuran ' + dim.x.toFixed(2) + 'x' + dim.y.toFixed(2) + 'x' + dim.z.toFixed(2) + ' mesh=' + n);
+          var maxDim = Math.max(dim.x, dim.y, dim.z);
+          if (maxDim && isFinite(maxDim)) {
+            var s = d.size / maxDim;
+            mesh.scale.multiplyScalar(s);
+            mesh.position.sub(center.multiplyScalar(s));
+          }
+        });
+        el.addEventListener('model-error', function (e) {
+          log('[' + d.label + '] GAGAL: ' + (e.detail && e.detail.src ? e.detail.src : JSON.stringify(e.detail)));
+        });
+      }
+    });
+
+    document.addEventListener('DOMContentLoaded', function () {
+      var scene = document.querySelector('a-scene');
+      scene.addEventListener('arReady', function () { log('MindAR siap'); });
+      scene.addEventListener('arError', function () { log('MindAR ERROR'); });
+      var t = document.querySelector('[mindar-image-target]');
+      t.addEventListener('targetFound', function () { log('>> MARKER TERDETEKSI'); });
+      t.addEventListener('targetLost', function () { log('>> marker hilang'); });
+    });
+  </script>
+
+  <a-scene
+    mindar-image="imageTargetSrc: ./assets/targets.mind; autoStart: true; uiScanning: no; uiLoading: yes;"
+    vr-mode-ui="enabled: false"
+    device-orientation-permission-ui="enabled: false">
+
+    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+    <a-light type="ambient" intensity="2"></a-light>
+    <a-light type="directional" position="1 2 1" intensity="2"></a-light>
+
+    <a-entity mindar-image-target="targetIndex: 0">
+      <!-- 1. KOTAK BIRU: tes objek 3D tanpa file -->
+      <a-box color="blue" width="0.3" height="0.3" depth="0.3" position="0 0 0.15"></a-box>
+
+      <!-- 2. BEBEK (tengah-kiri), dimuat langsung -->
+      <a-entity position="-0.4 0.3 0.3" rotation="90 0 0">
+        <a-gltf-model
+          src="https://cdn.jsdelivr.net/gh/KhronosGroup/glTF-Sample-Models@master/2.0/Duck/glTF-Binary/Duck.glb"
+          inspect-fit="size: 0.4; label: bebek">
+        </a-gltf-model>
+      </a-entity>
+
+      <!-- 3. MODEL ANDA (kanan), dimuat langsung -->
+      <a-entity position="0.4 0.3 0.3" rotation="90 0 0">
+        <a-gltf-model
+          src="./assets/model.glb"
+          inspect-fit="size: 0.4; label: model-anda">
+        </a-gltf-model>
+      </a-entity>
+    </a-entity>
+  </a-scene>
+</body>
+</html>
