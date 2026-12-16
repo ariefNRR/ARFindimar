@@ -3,42 +3,118 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AR Flashcard</title>
+  <title>AR Flashcard Produk Aksara Berdampak</title>
 
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
 
   <style>
     body { margin: 0; overflow: hidden; }
+    #status {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+      z-index: 9999; max-width: 90vw; padding: 10px 16px; border-radius: 22px;
+      background: rgba(30, 90, 40, .85); color: #fff;
+      font: 600 15px/1.3 sans-serif; text-align: center;
+      pointer-events: none; transition: opacity .3s;
+    }
   </style>
 </head>
 <body>
+  <div id="status">Arahkan kamera ke flashcard</div>
+
+  <script>
+    var statusEl = function () { return document.getElementById('status'); };
+    function setStatus(text) {
+      var s = statusEl();
+      s.textContent = text;
+      s.style.opacity = text ? 1 : 0;
+    }
+
+    /*
+      lazy-model: dipasang di setiap entity marker.
+      Model 3D baru diunduh saat kartunya PERTAMA KALI terdeteksi kamera,
+      jadi halaman tidak perlu mengunduh 10 model sekaligus di awal.
+        src  = lokasi file .glb
+        nama = nama produk yang muncul di layar
+        size = lebar model dibanding lebar kartu (1 = selebar kartu)
+    */
+    AFRAME.registerComponent('lazy-model', {
+      schema: {
+        src:  { type: 'string' },
+        nama: { type: 'string' },
+        size: { type: 'number', default: 0.9 }
+      },
+      init: function () {
+        var self = this;
+        this.loaded = false;
+        this.loading = false;
+
+        // Wadah model: bergoyang pelan ke kiri-kanan supaya terlihat 3D.
+        this.holder = document.createElement('a-entity');
+        this.holder.setAttribute('animation',
+          'property: rotation; from: 0 -20 0; to: 0 20 0; dur: 4000; dir: alternate; easing: easeInOutSine; loop: true');
+        this.el.appendChild(this.holder);
+
+        this.el.addEventListener('targetFound', function () { self.onFound(); });
+        this.el.addEventListener('targetLost', function () {
+          setStatus('Arahkan kamera ke flashcard');
+        });
+      },
+      onFound: function () {
+        var d = this.data, holder = this.holder, self = this;
+        if (this.loaded) { setStatus(d.nama); return; }
+        setStatus('Memuat 3D: ' + d.nama + '...');
+        if (this.loading) return;
+        this.loading = true;
+
+        var model = document.createElement('a-entity');
+        model.addEventListener('model-loaded', function () {
+          var mesh = model.getObject3D('mesh');
+          var box = new THREE.Box3().setFromObject(mesh);
+          var dim = box.getSize(new THREE.Vector3());
+          var c = box.getCenter(new THREE.Vector3());
+          var s = d.size / dim.x;
+          mesh.scale.multiplyScalar(s);
+          // tengah kiri-kanan & atas-bawah, bagian belakang model menempel di kartu
+          mesh.position.set(-c.x * s, -c.y * s, -box.min.z * s);
+          self.loaded = true;
+          setStatus(d.nama);
+        });
+        model.addEventListener('model-error', function () {
+          self.loading = false;
+          setStatus('Gagal memuat 3D: ' + d.nama);
+        });
+        model.setAttribute('gltf-model', d.src);
+        holder.appendChild(model);
+      }
+    });
+  </script>
+
   <a-scene
-    mindar-image="imageTargetSrc: ./assets/targets.mind; autoStart: true; uiScanning: yes; uiLoading: yes;"
-    gltf-model="basisTranscoderPath: https://cdn.jsdelivr.net/npm/three@0.154.0/examples/jsm/libs/basis/; meshoptDecoderPath: https://unpkg.com/meshoptimizer@0.19.0/meshopt_decoder.js;"
+    mindar-image="imageTargetSrc: ./assets/targets.mind; maxTrack: 1; autoStart: true; uiScanning: yes; uiLoading: yes; filterMinCF: 0.0001; filterBeta: 0.001;"
+    renderer="colorManagement: true; antialias: true;"
     vr-mode-ui="enabled: false"
     device-orientation-permission-ui="enabled: false">
 
     <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
-    <a-light type="ambient" intensity="2"></a-light>
-    <a-light type="directional" position="1 2 1" intensity="2"></a-light>
+    <a-light type="ambient" intensity="1.3"></a-light>
+    <a-light type="directional" position="0.5 1 2" intensity="1.5"></a-light>
 
-    <a-entity mindar-image-target="targetIndex: 0">
-      <!--
-        Ukuran asli model ~0.19 unit (lebar marker = 1 unit).
-        scale="5 5 5"  -> lebar piring sekitar 0.95x lebar marker.
-        Ingin lebih besar? Naikkan angkanya, mis. "7 7 7" atau "10 10 10".
-        rotation="90 0 0" -> piring menghadap kamera saat marker ditegakkan.
-        position="x y z"  -> geser model (z positif = mendekat ke kamera).
-      -->
-      <a-gltf-model
-        src="./assets/model.glb"
-        position="0 0 0"
-        rotation="90 0 0"
-        scale="5 5 5">
-      </a-gltf-model>
-    </a-entity>
+    <!--
+      targetIndex = urutan gambar saat di-compile di MindAR (mulai dari 0).
+      Kalau urutan compile Anda berbeda, cukup tukar angka targetIndex-nya.
+    -->
+    <a-entity mindar-image-target="targetIndex: 0" lazy-model="src: ./assets/keripik-pisang.glb; nama: Keripik Pisang"></a-entity>
+    <a-entity mindar-image-target="targetIndex: 1" lazy-model="src: ./assets/keripik-bayam-brazil.glb; nama: Keripik Bayam Brazil"></a-entity>
+    <a-entity mindar-image-target="targetIndex: 2" lazy-model="src: ./assets/jamu-jahe.glb; nama: Jamu Instan Jahe Wangi"></a-entity>
+    <a-entity mindar-image-target="targetIndex: 3" lazy-model="src: ./assets/jamu-kunyit-asam.glb; nama: Jamu Instan Kunyit Asam"></a-entity>
+    <a-entity mindar-image-target="targetIndex: 4" lazy-model="src: ./assets/tepung-koro-pedang.glb; nama: Tepung Kacang Koro Pedang"></a-entity>
+    <a-entity mindar-image-target="targetIndex: 5" lazy-model="src: ./assets/tepung-sacha-inchi.glb; nama: Tepung Kacang Sacha Inchi"></a-entity>
+    <a-entity mindar-image-target="targetIndex: 6" lazy-model="src: ./assets/biochar.glb; nama: Biochar"></a-entity>
+    <a-entity mindar-image-target="targetIndex: 7" lazy-model="src: ./assets/asap-cair.glb; nama: Asap Cair"></a-entity>
+    <a-entity mindar-image-target="targetIndex: 8" lazy-model="src: ./assets/keripik-gedebog-pisang.glb; nama: Keripik Gedebog Pisang"></a-entity>
+    <a-entity mindar-image-target="targetIndex: 9" lazy-model="src: ./assets/alat-pirolisis.glb; nama: Alat Pirolisis Sekam Padi"></a-entity>
   </a-scene>
 </body>
 </html>
