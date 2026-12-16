@@ -17,15 +17,17 @@
       font: 11px/1.3 monospace; white-space: pre-wrap; pointer-events: none;
     }
     #tombolDengar {
-      position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%);
-      z-index: 9999; display: none; max-width: 90vw;
-      padding: 14px 26px; border: 0; border-radius: 30px;
-      background: #f2b705; color: #1d3d1f; font: 700 17px sans-serif;
-      box-shadow: 0 4px 14px rgba(0,0,0,.3);
+      position: fixed; right: 16px; bottom: 20px; z-index: 9999;
+      display: none; align-items: center; justify-content: center;
+      width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%;
+      background: #f2b705; color: #1d3d1f; font-size: 24px; line-height: 1;
+      box-shadow: 0 3px 10px rgba(0,0,0,.35);
+      -webkit-tap-highlight-color: transparent; touch-action: manipulation;
     }
+    #tombolDengar.main { background: #c0392b; color: #fff; font-size: 20px; }
     #status {
       position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
-      z-index: 9999; max-width: 90vw; padding: 10px 16px; border-radius: 22px;
+      z-index: 9999; max-width: calc(100vw - 150px); padding: 10px 16px; border-radius: 22px;
       background: rgba(30, 90, 40, .85); color: #fff;
       font: 600 15px/1.3 sans-serif; text-align: center;
       pointer-events: none; transition: opacity .3s;
@@ -35,7 +37,7 @@
 <body>
   <pre id="log">LOG DEBUG (10 kartu):
 </pre>
-  <button id="tombolDengar">&#128266; Dengarkan penjelasan</button>
+  <button id="tombolDengar" aria-label="Dengarkan penjelasan">&#128266;</button>
   <div id="status">Arahkan kamera ke flashcard</div>
 
   <script>
@@ -71,9 +73,7 @@
       kartu: null,        // kartu yang sedang terlihat kamera
       sedang: null,       // kartu yang suaranya sedang diputar
       timerHilang: null,
-      ctx: null,          // Web Audio
-      sumber: null,
-      cache: {},
+      pemutar: {},        // satu pemutar audio per kartu, disiapkan saat kartu terlihat
       suaraID: null,
 
       tombol: function () { return document.getElementById('tombolDengar'); },
@@ -84,41 +84,39 @@
         this.suaraID = v.find(function (x) { return /^id/i.test(x.lang); }) || null;
       },
 
-      siapkanCtx: function () {
-        if (this.ctx) return this.ctx;
-        var AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) this.ctx = new AC();
-        return this.ctx;
-      },
-
-      ambilRekaman: function (file) {
-        var self = this;
-        if (!this.siapkanCtx()) return Promise.reject(new Error('Web Audio tidak didukung'));
-        if (!this.cache[file]) {
-          this.cache[file] = fetch(file)
-            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
-            .then(function (ab) {
-              return new Promise(function (ok, gagal) { self.ctx.decodeAudioData(ab, ok, gagal); });
-            })
-            .catch(function (e) { delete self.cache[file]; throw e; });
-        }
-        return this.cache[file];
+      siapkan: function (idx) {
+        var s = SUARA[idx], self = this;
+        if (!s || !s.file || this.pemutar[idx]) return this.pemutar[idx];
+        var a = new Audio();
+        a.preload = 'auto';
+        a.setAttribute('playsinline', '');
+        a.src = s.file;
+        a.addEventListener('ended', function () {
+          if (self.sedang === idx) { self.sedang = null; self.perbaruiTombol(); }
+        });
+        a.addEventListener('error', function () {
+          if (window.log) log('[suara] file tidak bisa dibuka: ' + s.file);
+        });
+        this.pemutar[idx] = a;
+        return a;
       },
 
       perbaruiTombol: function () {
         var t = this.tombol();
         if (this.kartu === null) { t.style.display = 'none'; return; }
-        t.style.display = 'block';
-        t.innerHTML = (this.sedang === this.kartu) ? '&#9209; Hentikan suara' : '&#128266; Dengarkan penjelasan';
+        t.style.display = 'flex';
+        var main = (this.sedang === this.kartu);
+        t.innerHTML = main ? '&#9632;' : '&#128266;';
+        t.setAttribute('aria-label', main ? 'Hentikan suara' : 'Dengarkan penjelasan');
+        t.classList.toggle('main', main);
       },
 
-      // Kartu terdeteksi: tampilkan tombol & unduh rekamannya diam-diam.
+      // Kartu terdeteksi: tampilkan tombol & siapkan rekamannya.
       terlihat: function (idx) {
         clearTimeout(this.timerHilang);
         if (this.sedang !== null && this.sedang !== idx) this.stop();
         this.kartu = idx;
-        var s = SUARA[idx];
-        if (s && s.file) this.ambilRekaman(s.file).catch(function () {});
+        this.siapkan(idx);
         this.perbaruiTombol();
       },
 
@@ -134,37 +132,22 @@
         }, 1500);
       },
 
-      // Dipanggil saat tombol diketuk: putar, atau hentikan kalau sedang diputar.
+      // Dipanggil langsung saat tombol diketuk (penting untuk iPhone).
       ketuk: function () {
         if (this.kartu === null) return;
         if (this.sedang === this.kartu) { this.stop(); return; }
-        this.putar(this.kartu);
-      },
-
-      putar: function (idx) {
+        var idx = this.kartu, self = this;
         this.stop();
-        var s = SUARA[idx], self = this;
-        if (!s) return;
         this.sedang = idx;
         this.perbaruiTombol();
-        if (s.file && this.siapkanCtx()) {
-          // bunyi hening sangat pendek di dalam ketukan: membuka kunci suara di iPhone
-          var b = this.ctx.createBuffer(1, 1, 22050), x = this.ctx.createBufferSource();
-          x.buffer = b; x.connect(this.ctx.destination); x.start(0);
-          if (this.ctx.resume) this.ctx.resume();
-          this.ambilRekaman(s.file).then(function (buffer) {
-            if (self.sedang !== idx) return;
-            var src = self.ctx.createBufferSource();
-            src.buffer = buffer;
-            src.connect(self.ctx.destination);
-            src.onended = function () {
-              if (self.sumber === src) { self.sumber = null; self.sedang = null; self.perbaruiTombol(); }
-            };
-            src.start(0);
-            self.sumber = src;
-            if (window.log) log('[suara] memutar ' + s.file);
-          }).catch(function (e) {
-            if (window.log) log('[suara] GAGAL ' + s.file + ': ' + e.message + ' -> pakai bacaan otomatis');
+        var a = this.siapkan(idx);
+        if (a) {
+          a.currentTime = 0;
+          var p = a.play();
+          if (window.log) log('[suara] memutar ' + SUARA[idx].file);
+          if (p && p.catch) p.catch(function (e) {
+            if (window.log) log('[suara] GAGAL: ' + e.name + ' ' + e.message);
+            setStatus('Suara gagal diputar (' + e.name + ')');
             if (self.sedang === idx) self.bacakan(idx);
           });
         } else {
@@ -185,12 +168,15 @@
       },
 
       stop: function () {
+        var a = this.sedang !== null && this.pemutar[this.sedang];
+        if (a) { a.pause(); }
         this.sedang = null;
-        if (this.sumber) { var s = this.sumber; this.sumber = null; try { s.stop(); } catch (e) {} }
         if (window.speechSynthesis) speechSynthesis.cancel();
         this.perbaruiTombol();
       }
     };
+    // Safari baru: suara tetap keluar walau saklar silent iPhone aktif.
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
     if (window.speechSynthesis) speechSynthesis.onvoiceschanged = function () { Suara.pilihSuaraIndonesia(); };
 
     document.addEventListener('DOMContentLoaded', function () {
