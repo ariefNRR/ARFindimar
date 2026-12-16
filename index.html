@@ -36,13 +36,13 @@
       jadi halaman tidak perlu mengunduh 10 model sekaligus di awal.
         src  = lokasi file .glb
         nama = nama produk yang muncul di layar
-        size = lebar model dibanding lebar kartu (1 = selebar kartu)
+        size = lebar model dibanding lebar kartu (1 = selebar kartu, 1.5 = 1,5x lebar kartu)
     */
     AFRAME.registerComponent('lazy-model', {
       schema: {
         src:  { type: 'string' },
         nama: { type: 'string' },
-        size: { type: 'number', default: 0.9 }
+        size: { type: 'number', default: 1.5 }
       },
       init: function () {
         var self = this;
