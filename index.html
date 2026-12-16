@@ -70,7 +70,17 @@
         var model = document.createElement('a-entity');
         model.addEventListener('model-loaded', function () {
           var mesh = model.getObject3D('mesh');
-          var box = new THREE.Box3().setFromObject(mesh);
+          // Ukuran dihitung di koordinat model sendiri (bukan koordinat dunia),
+          // karena marker MindAR punya skala & posisi sendiri yang bisa mengacaukan hitungan.
+          mesh.updateMatrixWorld(true);
+          var inv = new THREE.Matrix4().copy(mesh.matrixWorld).invert();
+          var box = new THREE.Box3();
+          mesh.traverse(function (o) {
+            if (!o.isMesh) return;
+            o.geometry.computeBoundingBox();
+            var m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+            box.union(o.geometry.boundingBox.clone().applyMatrix4(m));
+          });
           var dim = box.getSize(new THREE.Vector3());
           var c = box.getCenter(new THREE.Vector3());
           var s = d.size / dim.x;
