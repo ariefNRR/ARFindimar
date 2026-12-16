@@ -83,9 +83,11 @@
 
     var Suara = {
       aktif: true,        // dimatikan/dinyalakan lewat tombol speaker
-      sedang: null,       // nomor kartu yang sedang dibacakan
+      sedang: null,       // nomor kartu yang sedang diputar
       timerStop: null,
-      audio: new Audio(),
+      ctx: null,          // Web Audio (lebih andal di iPhone daripada elemen <audio>)
+      sumber: null,       // rekaman yang sedang diputar
+      cache: {},          // rekaman yang sudah diunduh
       suaraID: null,
 
       pilihSuaraIndonesia: function () {
@@ -96,8 +98,15 @@
 
       // Dipanggil saat tombol "Mulai" ditekan: membuka izin suara di HP.
       buka: function () {
-        this.audio.play().catch(function () {});
-        this.audio.pause();
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          this.ctx = new AC();
+          // bunyi hening sangat pendek, wajib untuk membuka kunci suara di iPhone
+          var buf = this.ctx.createBuffer(1, 1, 22050);
+          var src = this.ctx.createBufferSource();
+          src.buffer = buf; src.connect(this.ctx.destination); src.start(0);
+          if (this.ctx.resume) this.ctx.resume();
+        }
         if (window.speechSynthesis) {
           var u = new SpeechSynthesisUtterance(' ');
           u.volume = 0;
@@ -106,26 +115,55 @@
         }
       },
 
+      ambilRekaman: function (file) {
+        var self = this;
+        if (!this.cache[file]) {
+          this.cache[file] = fetch(file)
+            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+            .then(function (ab) {
+              return new Promise(function (ok, gagal) { self.ctx.decodeAudioData(ab, ok, gagal); });
+            })
+            .catch(function (e) { delete self.cache[file]; throw e; });
+        }
+        return this.cache[file];
+      },
+
       putar: function (idx) {
         clearTimeout(this.timerStop);
         if (!this.aktif || !SUARA[idx]) return;
-        if (this.sedang === idx) return;      // masih membacakan kartu yang sama
+        if (this.sedang === idx) return;      // masih memutar kartu yang sama
         this.stop();
         this.sedang = idx;
         var s = SUARA[idx], self = this;
-        if (s.file) {
-          this.audio.src = s.file;
-          this.audio.currentTime = 0;
-          this.audio.onended = function () { self.sedang = null; };
-          this.audio.play().catch(function () {});
-        } else if (window.speechSynthesis) {
-          var u = new SpeechSynthesisUtterance(s.teks);
-          u.lang = 'id-ID';
-          if (this.suaraID) u.voice = this.suaraID;
-          u.rate = 0.95;
-          u.onend = function () { if (self.sedang === idx) self.sedang = null; };
-          speechSynthesis.speak(u);
+        if (s.file && this.ctx) {
+          if (this.ctx.resume) this.ctx.resume();
+          this.ambilRekaman(s.file).then(function (buffer) {
+            if (self.sedang !== idx) return;  // kartu sudah berganti saat mengunduh
+            var src = self.ctx.createBufferSource();
+            src.buffer = buffer;
+            src.connect(self.ctx.destination);
+            src.onended = function () { if (self.sumber === src) { self.sumber = null; self.sedang = null; } };
+            src.start(0);
+            self.sumber = src;
+            if (window.log) log('[suara] memutar ' + s.file);
+          }).catch(function (e) {
+            if (window.log) log('[suara] GAGAL ' + s.file + ': ' + e.message + ' -> pakai bacaan otomatis');
+            if (self.sedang === idx) self.bacakan(idx);
+          });
+        } else {
+          this.bacakan(idx);
         }
+      },
+
+      bacakan: function (idx) {
+        if (!window.speechSynthesis) return;
+        var self = this;
+        var u = new SpeechSynthesisUtterance(SUARA[idx].teks);
+        u.lang = 'id-ID';
+        if (this.suaraID) u.voice = this.suaraID;
+        u.rate = 0.95;
+        u.onend = function () { if (self.sedang === idx) self.sedang = null; };
+        speechSynthesis.speak(u);
       },
 
       // Saat kartu hilang dari kamera, tunggu 1,5 detik dulu.
@@ -140,7 +178,7 @@
 
       stop: function () {
         this.sedang = null;
-        this.audio.pause();
+        if (this.sumber) { try { this.sumber.stop(); } catch (e) {} this.sumber = null; }
         if (window.speechSynthesis) speechSynthesis.cancel();
       }
     };
