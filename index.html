@@ -10,6 +10,22 @@
 
   <style>
     body { margin: 0; overflow: hidden; }
+    #mulai {
+      position: fixed; inset: 0; z-index: 10000;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: rgba(245, 245, 230, .96); font-family: sans-serif; text-align: center;
+    }
+    #mulai h1 { color: #2a7a2e; font-size: 22px; margin: 0 24px 8px; }
+    #mulai p { color: #444; font-size: 15px; margin: 0 24px 24px; }
+    #mulai button {
+      background: #2a7a2e; color: #fff; border: 0; border-radius: 28px;
+      padding: 14px 36px; font: 700 18px sans-serif;
+    }
+    #tombolSuara {
+      position: fixed; top: 14px; right: 14px; z-index: 9998;
+      width: 48px; height: 48px; border-radius: 50%; border: 0;
+      background: rgba(30, 90, 40, .85); color: #fff; font-size: 22px;
+    }
     #status {
       position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
       z-index: 9999; max-width: 90vw; padding: 10px 16px; border-radius: 22px;
@@ -20,9 +36,112 @@
   </style>
 </head>
 <body>
+  <div id="mulai">
+    <h1>Flashcard Produk Aksara Berdampak</h1>
+    <p>Arahkan kamera ke flashcard untuk melihat produk 3D dan mendengarkan penjelasannya.</p>
+    <button id="tombolMulai">Mulai &#128266;</button>
+  </div>
+  <button id="tombolSuara" aria-label="Suara">&#128266;</button>
   <div id="status">Arahkan kamera ke flashcard</div>
 
   <script>
+    /* ===================== SUARA =====================
+      Setiap kartu (nomor = targetIndex) punya:
+        teks = dibacakan oleh suara otomatis browser (bahasa Indonesia)
+        file = (opsional) rekaman MP3 sendiri, mis. './assets/suara/keripik-pisang.mp3'.
+               Kalau file diisi, rekaman itu yang diputar, bukan bacaan otomatis.
+    */
+    var SUARA = {
+      0: { file: './assets/suara/keripik-pisang.mp3', teks: 'Keripik Pisang. Camilan renyah berbahan seratus persen pisang tanduk pilihan hasil panen petani Genjahan yang diolah secara higienis. Hadir dalam varian rasa klasik, Asin dan Manis, serta inovasi rasa kekinian, Cokelat dan Matcha, yang digemari berbagai kalangan.' },
+      1: { file: './assets/suara/keripik-bayam-brazil.mp3', teks: 'Keripik Bayam Brazil. Olahan inovatif dari daun bayam Brazil segar budidaya warga setempat yang dipadukan dengan tepung beras, tapioka, dan bumbu rempah alami. Menghadirkan camilan sayur yang gurih, renyah, dan kaya cita rasa lokal dalam setiap gigitan.' },
+      2: { file: './assets/suara/jamu-jahe.mp3', teks: 'Jamu Instan Jahe Wangi. Minuman herbal serbuk siap seduh dari jahe pilihan petani lokal dalam varian Original dan Pandan Sereh. Praktis diseduh hangat untuk membantu meningkatkan daya tahan tubuh, melancarkan pencernaan, dan meredakan pegal.' },
+      3: { file: './assets/suara/jamu-kunyit-asam.mp3', teks: 'Jamu Instan Kunyit Asam. Serbuk minuman tradisional berbahan rimpang kunyit pilihan yang diolah secara higienis tanpa ampas. Menyegarkan sekaligus bermanfaat untuk menjaga imunitas, melancarkan pencernaan, dan meredakan nyeri haid.' },
+      4: { file: './assets/suara/tepung-koro-pedang.mp3', teks: 'Tepung Kacang Koro Pedang. Tepung nabati bebas gluten hasil penepungan biji kacang koro pedang budidaya lokal Desa Genjahan. Kaya akan protein nabati dan serat pangan, sehingga cocok dijadikan pengganti tepung terigu untuk aneka kue, roti, mi, dan camilan sehat.' },
+      5: { file: './assets/suara/tepung-sacha-inchi.mp3', teks: 'Tepung Kacang Sacha Inchi. Tepung fungsional bernutrisi tinggi yang diolah dari biji kacang superfood sacha inchi hasil budidaya lokal Genjahan. Mengandung protein nabati serta asam lemak esensial Omega tiga, enam, dan sembilan yang bermanfaat untuk menjaga kesehatan jantung dan daya tahan tubuh.' },
+      6: { file: './assets/suara/biochar.mp3', teks: 'Biochar. Pembenah tanah alami berbahan seratus persen sekam padi yang diolah melalui teknologi pirolisis ramah lingkungan. Efektif memperbaiki struktur tanah, menjaga kelembapan, dan meningkatkan kesuburan lahan pertanian secara berkelanjutan.' },
+      7: { file: './assets/suara/asap-cair.mp3', teks: 'Asap Cair. Cairan organik hasil kondensasi uap pirolisis sekam padi yang aman bagi tanaman dan lingkungan. Digunakan sebagai solusi alami pertanian dan industri untuk mengendalikan hama serta menyehatkan tanaman tanpa meninggalkan residu kimia.' },
+      8: { file: './assets/suara/keripik-gedebog-pisang.mp3', teks: 'Keripik Gedebog Pisang. Camilan renyah dan gurih berbahan dasar bagian dalam pelepah atau gedebog pisang muda yang diolah secara higienis dengan balutan tepung berbumbu rempah. Inovasi pemanfaatan bagian tanaman pisang tanpa limbah ini kaya akan serat pangan sekaligus memperluas diversifikasi olahan komoditas pisang lokal di Desa Genjahan.' },
+      9: { file: '', teks: 'Alat Pirolisis Sekam Padi. Teknologi pengolahan limbah sekam padi menjadi biochar dan asap cair melalui pemanasan biomassa dalam kondisi oksigen terbatas. Instalasi ini beroperasi secara mandiri energi dengan memanfaatkan gas dari reaktor gasifier sebagai bahan bakar tungku, serta panel surya dua puluh watt peak untuk menggerakkan blower, dan dilengkapi sistem pemantauan daya berbasis I o T Cocotric.' }
+    };
+
+    var Suara = {
+      aktif: true,        // dimatikan/dinyalakan lewat tombol speaker
+      sedang: null,       // nomor kartu yang sedang dibacakan
+      timerStop: null,
+      audio: new Audio(),
+      suaraID: null,
+
+      pilihSuaraIndonesia: function () {
+        if (!window.speechSynthesis) return;
+        var v = speechSynthesis.getVoices();
+        this.suaraID = v.find(function (x) { return /^id/i.test(x.lang); }) || null;
+      },
+
+      // Dipanggil saat tombol "Mulai" ditekan: membuka izin suara di HP.
+      buka: function () {
+        this.audio.play().catch(function () {});
+        this.audio.pause();
+        if (window.speechSynthesis) {
+          var u = new SpeechSynthesisUtterance(' ');
+          u.volume = 0;
+          speechSynthesis.speak(u);
+          this.pilihSuaraIndonesia();
+        }
+      },
+
+      putar: function (idx) {
+        clearTimeout(this.timerStop);
+        if (!this.aktif || !SUARA[idx]) return;
+        if (this.sedang === idx) return;      // masih membacakan kartu yang sama
+        this.stop();
+        this.sedang = idx;
+        var s = SUARA[idx], self = this;
+        if (s.file) {
+          this.audio.src = s.file;
+          this.audio.currentTime = 0;
+          this.audio.onended = function () { self.sedang = null; };
+          this.audio.play().catch(function () {});
+        } else if (window.speechSynthesis) {
+          var u = new SpeechSynthesisUtterance(s.teks);
+          u.lang = 'id-ID';
+          if (this.suaraID) u.voice = this.suaraID;
+          u.rate = 0.95;
+          u.onend = function () { if (self.sedang === idx) self.sedang = null; };
+          speechSynthesis.speak(u);
+        }
+      },
+
+      // Saat kartu hilang dari kamera, tunggu 1,5 detik dulu.
+      // Kalau kartu terdeteksi lagi dalam waktu itu, suara tidak terputus.
+      hilang: function (idx) {
+        var self = this;
+        clearTimeout(this.timerStop);
+        this.timerStop = setTimeout(function () {
+          if (self.sedang === idx) self.stop();
+        }, 1500);
+      },
+
+      stop: function () {
+        this.sedang = null;
+        this.audio.pause();
+        if (window.speechSynthesis) speechSynthesis.cancel();
+      }
+    };
+    if (window.speechSynthesis) speechSynthesis.onvoiceschanged = function () { Suara.pilihSuaraIndonesia(); };
+
+    document.addEventListener('DOMContentLoaded', function () {
+      document.getElementById('tombolMulai').addEventListener('click', function () {
+        Suara.buka();
+        document.getElementById('mulai').style.display = 'none';
+      });
+      var tombol = document.getElementById('tombolSuara');
+      tombol.addEventListener('click', function () {
+        Suara.aktif = !Suara.aktif;
+        tombol.innerHTML = Suara.aktif ? '&#128266;' : '&#128263;';
+        if (!Suara.aktif) Suara.stop();
+      });
+    });
+
     var statusEl = function () { return document.getElementById('status'); };
     function setStatus(text) {
       var s = statusEl();
@@ -36,7 +155,7 @@
       jadi halaman tidak perlu mengunduh 10 model sekaligus di awal.
         src  = lokasi file .glb
         nama = nama produk yang muncul di layar
-        size = lebar model dibanding lebar kartu (1 = selebar kartu, 1.5 = 1,5x lebar kartu)
+        size = lebar model dibanding lebar kartu (1 = selebar kartu, 2.2 = 2,2x lebar kartu)
     */
     AFRAME.registerComponent('lazy-model', {
       schema: {
@@ -55,8 +174,9 @@
           'property: rotation; from: 0 -20 0; to: 0 20 0; dur: 4000; dir: alternate; easing: easeInOutSine; loop: true');
         this.el.appendChild(this.holder);
 
-        this.el.addEventListener('targetFound', function () { self.onFound(); });
+        this.el.addEventListener('targetFound', function () { self.onFound(); Suara.putar(self.el.getAttribute('mindar-image-target').targetIndex); });
         this.el.addEventListener('targetLost', function () {
+          Suara.hilang(self.el.getAttribute('mindar-image-target').targetIndex);
           setStatus('Arahkan kamera ke flashcard');
         });
       },
